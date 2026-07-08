@@ -1,75 +1,116 @@
-import { Ionicons } from "@expo/vector-icons";
-import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { forwardRef } from "react";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
+import { FeatherIcon } from "@/components/FeatherIcon";
 import { colors } from "@/theme/colors";
 
-type LocationFieldProps = {
+type LocationFieldBaseProps = {
   label: "PICKUP" | "DROP-OFF";
   value: string;
-  onChangeText: (text: string) => void;
-  onFocus: () => void;
   variant: "pickup" | "dropoff";
-  expanded?: boolean;
-  onClear?: () => void;
 };
 
-export function LocationField({
-  label,
-  value,
-  onChangeText,
-  onFocus,
-  variant,
-  expanded = false,
-  onClear,
-}: LocationFieldProps) {
-  const showActions = expanded && variant === "dropoff";
+type LocationFieldSummaryProps = LocationFieldBaseProps & {
+  mode?: "summary";
+  onPress: () => void;
+};
 
-  return (
-    <View style={styles.row}>
-      <View style={styles.iconColumn}>
-        {variant === "pickup" ? (
-          <View style={styles.pickupDot}>
-            <View style={styles.pickupDotInner} />
-          </View>
-        ) : (
-          <Ionicons name="location-sharp" size={22} color={colors.pinRed} />
-        )}
-      </View>
+type LocationFieldInputProps = LocationFieldBaseProps & {
+  mode: "input";
+  onChangeText: (text: string) => void;
+  onClear?: () => void;
+  autoFocus?: boolean;
+  onFocus?: () => void;
+};
 
-      <View style={styles.content}>
-        <Text style={styles.label}>{label}</Text>
-        <BottomSheetTextInput
-          style={styles.input}
-          value={value}
-          onChangeText={onChangeText}
-          onFocus={onFocus}
-          placeholder={variant === "pickup" ? "Pickup location" : "Drop-off location"}
-          placeholderTextColor={colors.labelGray}
-        />
-      </View>
+type LocationFieldProps = LocationFieldSummaryProps | LocationFieldInputProps;
 
-      {showActions && (
-        <View style={styles.actions}>
-          {value.length > 0 && (
-            <Pressable onPress={onClear} hitSlop={8} style={styles.clearButton}>
-              <Ionicons name="close" size={18} color={colors.labelGray} />
-            </Pressable>
+const placeholderFor = (variant: "pickup" | "dropoff") =>
+  variant === "pickup" ? "Pickup location" : "Drop-off location";
+
+export const LocationField = forwardRef<TextInput, LocationFieldProps>(
+  function LocationField(props, ref) {
+    const { label, value, variant } = props;
+    const isInput = props.mode === "input";
+    const showClear = isInput && value.length > 0;
+
+    const content = (
+      <>
+        <View style={styles.iconColumn}>
+          {variant === "pickup" ? (
+            <View style={styles.pickupDot}>
+              <View style={styles.pickupDotInner} />
+            </View>
+          ) : (
+            <FeatherIcon name="map-pin" size={22} color={colors.pinRed} />
           )}
-          <View style={styles.mapPinButton}>
-            <Ionicons name="navigate" size={16} color={colors.white} />
-          </View>
         </View>
-      )}
-    </View>
-  );
-}
+
+        <View style={styles.content}>
+          <Text style={styles.label}>{label}</Text>
+          {isInput ? (
+            <TextInput
+              ref={ref}
+              style={styles.input}
+              value={value}
+              onChangeText={props.onChangeText}
+              placeholder={placeholderFor(variant)}
+              placeholderTextColor={colors.labelGray}
+              autoFocus={props.autoFocus}
+              autoCorrect={false}
+              onFocus={props.onFocus}
+            />
+          ) : (
+            <Text
+              style={[styles.input, !value && styles.placeholder]}
+              numberOfLines={1}
+            >
+              {value || placeholderFor(variant)}
+            </Text>
+          )}
+        </View>
+
+        {showClear && (
+          <View style={styles.actions}>
+            <Pressable
+              onPress={props.onClear}
+              hitSlop={8}
+              style={styles.clearButton}
+            >
+              <FeatherIcon name="x" size={18} color={colors.labelGray} />
+            </Pressable>
+          </View>
+        )}
+      </>
+    );
+
+    if (isInput) {
+      return <View style={styles.row}>{content}</View>;
+    }
+
+    return (
+      <Pressable style={styles.row} onPress={props.onPress}>
+        {content}
+      </Pressable>
+    );
+  },
+);
 
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "flex-start",
     paddingVertical: 4,
+    borderRadius: 8,
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
   },
   iconColumn: {
     width: 28,
@@ -107,21 +148,15 @@ const styles = StyleSheet.create({
     padding: 0,
     fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
   },
+  placeholder: {
+    color: colors.labelGray,
+  },
   actions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
     paddingTop: 16,
   },
   clearButton: {
     padding: 4,
-  },
-  mapPinButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.phoneBlue,
-    alignItems: "center",
-    justifyContent: "center",
   },
 });

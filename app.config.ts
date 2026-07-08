@@ -12,6 +12,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: "gceeapp",
   userInterfaceStyle: "automatic",
   ios: {
+    "bundleIdentifier": "com.anonymous.gceeapp",
     icon: "./assets/expo.icon",
     infoPlist: {
       MBXAccessToken: mapboxToken,
@@ -36,7 +37,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     favicon: "./assets/images/favicon.png",
   },
   plugins: [
+    "@react-native-community/datetimepicker",
     "expo-router",
+    "expo-sqlite",
     [
       "expo-splash-screen",
       {
@@ -49,6 +52,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "@rnmapbox/maps",
       {
         RNMapboxMapsVersion: "11.20.1",
+      },
+    ],
+    [
+      "@react-native-google-signin/google-signin",
+      {
+        iosUrlScheme:
+          "com.googleusercontent.apps.995711906616-anicc28dj1fqrsj4oqdenelg00th4gsf",
       },
     ],
   ],

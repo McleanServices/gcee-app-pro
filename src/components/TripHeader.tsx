@@ -1,20 +1,38 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Pressable, Linking, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const handleCallSupport = () => {
+  const phoneNumber = '0690000000'; // no spaces
+  Linking.openURL(`tel:${phoneNumber}`);
+};
+
 
 import { colors } from "@/theme/colors";
 
 export function TripHeader() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
 
   return (
     <View style={[styles.container, { top: insets.top + 8 }]}>
-      <Pressable style={styles.button} accessibilityLabel="User profile">
-        <Ionicons name="person-outline" size={22} color={colors.textDark} />
-      </Pressable>
+      
 
-      <Pressable style={styles.button} accessibilityLabel="Call support">
+      {/* <Pressable style={styles.button} accessibilityLabel="Call support">
         <Ionicons name="call-outline" size={22} color={colors.phoneBlue} />
+      </Pressable> */}
+
+<Pressable style={styles.button} accessibilityLabel="Call support" onPress={handleCallSupport}>
+  <Ionicons name="call-outline" size={22} color={colors.phoneBlue} />
+</Pressable>
+
+      <Pressable
+        style={styles.button}
+        accessibilityLabel="Open profile menu"
+        onPress={() => router.navigate("/(private)/(profile)")}
+      >
+        <Ionicons name="menu-outline" size={22} color={colors.textDark} />
       </Pressable>
     </View>
   );

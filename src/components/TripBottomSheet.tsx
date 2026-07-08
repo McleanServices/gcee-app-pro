@@ -1,176 +1,200 @@
 import BottomSheet, { BottomSheetView } from "@gorhom/bottom-sheet";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Keyboard,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { useRouter } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { LocationField } from "@/components/LocationField";
-import { PopularLocationsList } from "@/components/PopularLocationsList";
-import {
-  DEFAULT_DROPOFF,
-  DEFAULT_PICKUP,
-  POPULAR_LOCATIONS,
-} from "@/constants/popularLocations";
-import { SearchResult, searchIslandLocations } from "@/services/geocoding";
+import { LocationPickerModal } from "@/components/LocationPickerModal";
+import type { TripLocation } from "@/constants/popularLocations";
+import type { SearchResult } from "@/services/geocoding";
 import { colors } from "@/theme/colors";
 
 type ActiveField = "pickup" | "dropoff" | null;
 
-const SEARCH_DEBOUNCE_MS = 350;
+type CtaState = {
+  label: string;
+  enabled: boolean;
+  action: () => void;
+};
 
-export function TripBottomSheet() {
-  const bottomSheetRef = useRef<BottomSheet>(null);
-  const snapPoints = useMemo(() => ["32%", "88%"], []);
-
-  const [pickup, setPickup] = useState(DEFAULT_PICKUP);
-  const [dropoff, setDropoff] = useState(DEFAULT_DROPOFF);
-  const [activeField, setActiveField] = useState<ActiveField>(null);
-  const [sheetIndex, setSheetIndex] = useState(0);
-
-  // Text the user has typed since focusing a field; empty = show popular locations
-  const [query, setQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
-
-  const isExpanded = sheetIndex === 1;
-  const hasQuery = query.trim().length > 0;
-
-  useEffect(() => {
-    if (!hasQuery) {
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    setIsSearching(true);
-
-    const timer = setTimeout(async () => {
-      try {
-        const results = await searchIslandLocations(query, controller.signal);
-        setSearchResults(results);
-        setIsSearching(false);
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setSearchResults([]);
-          setIsSearching(false);
-        }
-      }
-    }, SEARCH_DEBOUNCE_MS);
-
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
+function getCtaState(
+  pickup: TripLocation,
+  dropoff: TripLocation,
+  openModal: (field: Exclude<ActiveField, null>) => void,
+  onRequest: () => void,
+): CtaState {
+  if (!pickup.coordinate) {
+    return {
+      label: "Select pickup",
+      enabled: false,
+      action: () => openModal("pickup"),
     };
-  }, [query, hasQuery]);
+  }
 
-  const handleFieldFocus = useCallback((field: ActiveField) => {
-    setActiveField(field);
-    setQuery("");
-    bottomSheetRef.current?.snapToIndex(1);
+  if (!dropoff.coordinate) {
+    return {
+      label: "Select drop-off",
+      enabled: false,
+      action: () => openModal("dropoff"),
+    };
+  }
+
+  return {
+    label: "Request",
+    enabled: true,
+    action: onRequest,
+  };
+}
+
+type TripBottomSheetProps = {
+  pickup: TripLocation;
+  dropoff: TripLocation;
+  onPickupChange: (location: TripLocation) => void;
+  onDropoffChange: (location: TripLocation) => void;
+};
+
+export function TripBottomSheet({
+  pickup,
+  dropoff,
+  onPickupChange,
+  onDropoffChange,
+}: TripBottomSheetProps) {
+  const router = useRouter();
+  const bottomSheetRef = useRef<BottomSheet>(null);
+  const snapPoints = useMemo(() => ["24%"], []);
+
+  const [modalField, setModalField] = useState<ActiveField>(null);
+  const [modalQuery, setModalQuery] = useState("");
+
+  const openModal = useCallback(
+    (field: Exclude<ActiveField, null>) => {
+      setModalField(field);
+      const currentValue = field === "pickup" ? pickup.name : dropoff.name;
+      setModalQuery(currentValue.trim());
+    },
+    [dropoff.name, pickup.name],
+  );
+
+  const closeModal = useCallback(() => {
+    setModalField(null);
+    setModalQuery("");
   }, []);
 
-  const handleFieldChange = useCallback(
-    (field: ActiveField, text: string) => {
-      if (field === "pickup") {
-        setPickup(text);
-      } else {
-        setDropoff(text);
+  const handleModalChangeText = useCallback(
+    (text: string) => {
+      setModalQuery(text);
+      if (modalField === "pickup") {
+        onPickupChange({ name: text, coordinate: null });
+      } else if (modalField === "dropoff") {
+        onDropoffChange({ name: text, coordinate: null });
       }
-      setQuery(text);
     },
-    [],
+    [modalField, onDropoffChange, onPickupChange],
   );
 
   const handleSelectLocation = useCallback(
     (location: SearchResult) => {
-      if (activeField === "pickup") {
-        setPickup(location.name);
-      } else if (activeField === "dropoff") {
-        setDropoff(location.name);
+      const selectedLocation = {
+        name: location.name,
+        coordinate: location.coordinate,
+      };
+
+      if (modalField === "pickup") {
+        onPickupChange(selectedLocation);
+        closeModal();
+
+        if (!dropoff.coordinate) {
+          setTimeout(() => openModal("dropoff"), 300);
+        }
+        return;
       }
-      setQuery("");
-      Keyboard.dismiss();
-      bottomSheetRef.current?.snapToIndex(0);
-      setActiveField(null);
+
+      if (modalField === "dropoff") {
+        onDropoffChange(selectedLocation);
+        closeModal();
+      }
     },
-    [activeField],
+    [
+      closeModal,
+      dropoff.coordinate,
+      modalField,
+      onDropoffChange,
+      onPickupChange,
+      openModal,
+    ],
   );
 
-  const handleSheetChange = useCallback((index: number) => {
-    setSheetIndex(index);
-    if (index === 0) {
-      setActiveField(null);
-      setQuery("");
-      Keyboard.dismiss();
-    }
-  }, []);
+  const onRequest = useCallback(() => {
+    router.push({
+      pathname: "/(private)/(request)",
+      params: {
+        pickupName: pickup.name,
+        dropoffName: dropoff.name,
+      },
+    });
+  }, [dropoff.name, pickup.name, router]);
 
-  const displayedLocations = hasQuery ? searchResults : POPULAR_LOCATIONS;
-  const listTitle = hasQuery ? "SEARCH RESULTS" : "POPULAR LOCATIONS";
-
-  const fieldsHeader = (
-    <View style={styles.fieldsContainer}>
-      <View style={styles.connectorLine} />
-
-      <LocationField
-        label="PICKUP"
-        variant="pickup"
-        value={pickup}
-        onChangeText={(text) => handleFieldChange("pickup", text)}
-        onFocus={() => handleFieldFocus("pickup")}
-        expanded={isExpanded}
-      />
-
-      <LocationField
-        label="DROP-OFF"
-        variant="dropoff"
-        value={dropoff}
-        onChangeText={(text) => handleFieldChange("dropoff", text)}
-        onFocus={() => handleFieldFocus("dropoff")}
-        expanded={isExpanded}
-        onClear={() => {
-          setDropoff("");
-          if (activeField === "dropoff") {
-            setQuery("");
-          }
-        }}
-      />
-    </View>
+  const ctaState = useMemo(
+    () => getCtaState(pickup, dropoff, openModal, onRequest),
+    [dropoff, onRequest, openModal, pickup],
   );
 
   return (
-    <BottomSheet
-      ref={bottomSheetRef}
-      index={0}
-      snapPoints={snapPoints}
-      onChange={handleSheetChange}
-      keyboardBehavior="interactive"
-      android_keyboardInputMode="adjustResize"
-      handleIndicatorStyle={styles.handleIndicator}
-      backgroundStyle={styles.sheetBackground}
-    >
-      {isExpanded ? (
-        <PopularLocationsList
-          locations={displayedLocations}
-          onSelect={handleSelectLocation}
-          header={fieldsHeader}
-          title={listTitle}
-          loading={isSearching}
-        />
-      ) : (
-        <BottomSheetView style={styles.collapsedContent}>
-          {fieldsHeader}
-          <Pressable style={styles.requestButton} disabled>
-            <Text style={styles.requestButtonText}>Request</Text>
+    <>
+      <BottomSheet
+        ref={bottomSheetRef}
+        index={0}
+        snapPoints={snapPoints}
+        enablePanDownToClose={false}
+        handleIndicatorStyle={styles.handleIndicator}
+        backgroundStyle={styles.sheetBackground}
+      >
+        <BottomSheetView style={styles.content}>
+          <View style={styles.fieldsContainer}>
+            <View style={styles.connectorLine} />
+
+            <LocationField
+              label="PICKUP"
+              variant="pickup"
+              value={pickup.name}
+              onPress={() => openModal("pickup")}
+            />
+
+            <LocationField
+              label="DROP-OFF"
+              variant="dropoff"
+              value={dropoff.name}
+              onPress={() => openModal("dropoff")}
+            />
+          </View>
+
+          <Pressable
+            style={[
+              styles.requestButton,
+              {
+                backgroundColor: ctaState.enabled
+                  ? colors.mint
+                  : colors.mintDisabled,
+              },
+            ]}
+            onPress={ctaState.action}
+          >
+            <Text style={styles.requestButtonText}>{ctaState.label}</Text>
           </Pressable>
         </BottomSheetView>
-      )}
-    </BottomSheet>
+      </BottomSheet>
+
+      {modalField ? (
+        <LocationPickerModal
+          visible={modalField !== null}
+          field={modalField}
+          value={modalQuery}
+          onChangeText={handleModalChangeText}
+          onSelect={handleSelectLocation}
+          onDismiss={closeModal}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -184,7 +208,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.handleGray,
     width: 40,
   },
-  collapsedContent: {
+  content: {
     paddingHorizontal: 20,
     paddingBottom: 24,
   },
@@ -203,7 +227,6 @@ const styles = StyleSheet.create({
     borderColor: colors.separator,
   },
   requestButton: {
-    backgroundColor: colors.mintDisabled,
     borderRadius: 10,
     paddingVertical: 16,
     alignItems: "center",

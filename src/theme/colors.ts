@@ -11,4 +11,5 @@ export const colors = {
   separator: "#E5E7EB",
   headerButtonShadow: "rgba(0, 0, 0, 0.12)",
   phoneBlue: "#3B82F6",
+  screenBackground: "#F5F5F5",
 };

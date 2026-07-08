@@ -4,6 +4,11 @@ export type PopularLocation = {
   coordinate: [number, number];
 };
 
+export type TripLocation = {
+  name: string;
+  coordinate: [number, number] | null;
+};
+
 export const POPULAR_LOCATIONS: PopularLocation[] = [
   {
     id: "lobby",
@@ -51,3 +56,9 @@ export const DEFAULT_PICKUP = "Lobby";
 export const DEFAULT_DROPOFF = "Maho casino";
 
 export const MARIGOT_CENTER: [number, number] = [-63.0822, 18.0671];
+
+export function findLocationByName(name: string): PopularLocation | undefined {
+  return POPULAR_LOCATIONS.find(
+    (location) => location.name.toLowerCase() === name.toLowerCase(),
+  );
+}

@@ -1,15 +1,80 @@
-import { Ionicons } from "@expo/vector-icons";
-import { BottomSheetFlatList } from "@gorhom/bottom-sheet";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { ReactElement } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import type { ReactElement } from "react";
 
+import { FeatherIcon } from "@/components/FeatherIcon";
 import { colors } from "@/theme/colors";
-import { SearchResult } from "@/services/geocoding";
+import type { SearchResult } from "@/services/geocoding";
+
+type LocationListItemProps = {
+  location: SearchResult;
+  onPress: () => void;
+};
+
+export function LocationListItem({ location, onPress }: LocationListItemProps) {
+  return (
+    <Pressable style={styles.item} onPress={onPress}>
+      <FeatherIcon name="map-pin" size={20} color={colors.pinRed} />
+      <View style={styles.itemContent}>
+        <Text style={styles.itemText}>{location.name}</Text>
+        {location.category || location.address ? (
+          <Text style={styles.itemAddress} numberOfLines={1}>
+            {[location.category, location.address].filter(Boolean).join(" · ")}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+type LocationsSectionProps = {
+  title: string;
+  locations: SearchResult[];
+  onSelect: (location: SearchResult) => void;
+  loading?: boolean;
+};
+
+export function LocationsSection({
+  title,
+  locations,
+  onSelect,
+  loading = false,
+}: LocationsSectionProps) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        {loading && (
+          <ActivityIndicator size="small" color={colors.labelGray} />
+        )}
+      </View>
+      {locations.map((location, index) => (
+        <View key={location.id}>
+          {index > 0 ? <View style={styles.separator} /> : null}
+          <LocationListItem
+            location={location}
+            onPress={() => onSelect(location)}
+          />
+        </View>
+      ))}
+      {!loading && locations.length === 0 ? (
+        <Text style={styles.emptyText}>No locations found</Text>
+      ) : null}
+    </View>
+  );
+}
 
 type PopularLocationsListProps = {
   locations: SearchResult[];
   onSelect: (location: SearchResult) => void;
-  header: ReactElement;
+  header?: ReactElement;
   title: string;
   loading?: boolean;
 };
@@ -22,7 +87,7 @@ export function PopularLocationsList({
   loading = false,
 }: PopularLocationsListProps) {
   return (
-    <BottomSheetFlatList
+    <FlatList
       data={locations}
       keyExtractor={(item) => item.id}
       keyboardShouldPersistTaps="handled"
@@ -38,17 +103,10 @@ export function PopularLocationsList({
         </>
       }
       renderItem={({ item }) => (
-        <Pressable style={styles.item} onPress={() => onSelect(item)}>
-          <Ionicons name="location-sharp" size={20} color={colors.pinRed} />
-          <View style={styles.itemContent}>
-            <Text style={styles.itemText}>{item.name}</Text>
-            {item.address ? (
-              <Text style={styles.itemAddress} numberOfLines={1}>
-                {item.address}
-              </Text>
-            ) : null}
-          </View>
-        </Pressable>
+        <LocationListItem
+          location={item}
+          onPress={() => onSelect(item)}
+        />
       )}
       ItemSeparatorComponent={() => <View style={styles.separator} />}
       contentContainerStyle={styles.listContent}
@@ -60,6 +118,9 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: 20,
     paddingBottom: 32,
+  },
+  section: {
+    paddingHorizontal: 20,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -96,5 +157,10 @@ const styles = StyleSheet.create({
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
+  },
+  emptyText: {
+    fontSize: 15,
+    color: colors.labelGray,
+    paddingVertical: 16,
   },
 });
