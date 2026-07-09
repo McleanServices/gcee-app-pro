@@ -1,0 +1,99 @@
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { useAuth } from "@/providers/auth-provider";
+import { colors } from "@/theme/colors";
+
+export default function AdminBlockedScreen() {
+  const { signOut } = useAuth();
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  async function handleSignOut() {
+    if (isSigningOut) {
+      return;
+    }
+
+    setIsSigningOut(true);
+
+    try {
+      await signOut();
+    } catch (error) {
+      console.error("Failed to sign out:", error);
+      setIsSigningOut(false);
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <View style={styles.content}>
+        <Text style={styles.title}>Admin Access</Text>
+        <Text style={styles.subtitle}>
+          Admin accounts should use the GCEE web management console. This mobile
+          app is for passengers and drivers only.
+        </Text>
+
+        <Pressable
+          style={[styles.logoutButton, isSigningOut && styles.logoutButtonDisabled]}
+          onPress={handleSignOut}
+          disabled={isSigningOut}
+        >
+          {isSigningOut ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
+            <Text style={styles.logoutButtonText}>Log out</Text>
+          )}
+        </Pressable>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.screenBackground,
+  },
+  content: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 32,
+    gap: 16,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: "700",
+    color: colors.textDark,
+    textAlign: "center",
+  },
+  subtitle: {
+    fontSize: 16,
+    color: colors.labelGray,
+    textAlign: "center",
+    lineHeight: 24,
+  },
+  logoutButton: {
+    marginTop: 24,
+    backgroundColor: colors.pinRed,
+    borderRadius: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 32,
+    minWidth: 140,
+    alignItems: "center",
+  },
+  logoutButtonDisabled: {
+    opacity: 0.7,
+  },
+  logoutButtonText: {
+    color: colors.white,
+    fontSize: 16,
+    fontWeight: "600",
+  },
+});

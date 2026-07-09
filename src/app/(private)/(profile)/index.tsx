@@ -139,7 +139,7 @@ export default function ProfileScreen() {
   );
 
   const displayName = user?.name ?? user?.email ?? "Guest";
-  const email = user?.email ?? "Signed in with Google";
+  const email = user?.email ?? "";
 
   function confirmSignOut() {
     if (isSigningOut) {
@@ -176,7 +176,7 @@ export default function ProfileScreen() {
     try {
       await signOut();
     } catch (error) {
-      console.error("Failed to sign out of Google:", error);
+      console.error("Failed to sign out:", error);
       setIsSigningOut(false);
     }
   }

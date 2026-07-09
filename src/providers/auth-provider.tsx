@@ -7,10 +7,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
+
 import {
-  GoogleSignin,
-  type User,
-} from "@react-native-google-signin/google-signin";
+  getCurrentProfile,
+  getSession,
+  login,
+  logout,
+  type UserProfile,
+} from "@/lib/auth";
+import { supabase } from "@/lib/supabase";
 
 export type AuthUser = {
   name: string | null;
@@ -20,78 +25,138 @@ export type AuthUser = {
 
 type AuthContextValue = {
   user: AuthUser | null;
+  roleName: string | null;
   isLoggedIn: boolean;
   isLoading: boolean;
-  signIn: (googleUser: User) => void;
+  signInWithEmail: (
+    email: string,
+    password: string,
+  ) => Promise<{ success: boolean; error?: string }>;
   signOut: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function toAuthUser(googleUser: User): AuthUser {
+function toAuthUser(profile: UserProfile): AuthUser {
   return {
-    name: googleUser.user.name,
-    email: googleUser.user.email,
-    photo: googleUser.user.photo,
+    name: profile.full_name,
+    email: profile.email ?? "",
+    photo: profile.avatar_url,
   };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [roleName, setRoleName] = useState<string | null>(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
+  const applyProfile = useCallback((profile: UserProfile | null) => {
+    if (profile) {
+      setUser(toAuthUser(profile));
+      setRoleName(profile.roleName);
+      setIsLoggedIn(true);
+      return;
+    }
+
+    setUser(null);
+    setRoleName(null);
+    setIsLoggedIn(false);
+  }, []);
+
+  const loadProfileForSession = useCallback(async () => {
+    const session = await getSession();
+
+    if (!session) {
+      applyProfile(null);
+      return;
+    }
+
+    try {
+      const profile = await getCurrentProfile();
+      applyProfile(profile);
+    } catch (error) {
+      console.error("Failed to load profile:", error);
+      applyProfile(null);
+    }
+  }, [applyProfile]);
+
   useEffect(() => {
+    let isMounted = true;
+
     async function restoreSession() {
       try {
-        GoogleSignin.configure({
-          iosClientId:
-            "995711906616-anicc28dj1fqrsj4oqdenelg00th4gsf.apps.googleusercontent.com",
-          webClientId:
-            "995711906616-9k8lkhpkhfg51d1qh4onb2rfvsojd2d9.apps.googleusercontent.com",
-          profileImageSize: 120,
-        });
-
-        const silentResponse = await GoogleSignin.signInSilently();
-
-        if (silentResponse.type === "success") {
-          setUser(toAuthUser(silentResponse.data));
-          return;
-        }
-
-        const currentUser = GoogleSignin.getCurrentUser();
-        if (currentUser) {
-          setUser(toAuthUser(currentUser));
-        }
-      } catch (error) {
-        console.error("Failed to restore Google session:", error);
+        await loadProfileForSession();
       } finally {
-        setIsLoading(false);
+        if (isMounted) {
+          setIsLoading(false);
+        }
       }
     }
 
     restoreSession();
-  }, []);
 
-  const signIn = useCallback((googleUser: User) => {
-    const authUser = toAuthUser(googleUser);
-    setUser(authUser);
-    console.log("Signed in as", authUser.name);
-  }, []);
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!session) {
+        applyProfile(null);
+        return;
+      }
+
+      try {
+        const profile = await getCurrentProfile();
+        applyProfile(profile);
+      } catch (error) {
+        console.error("Failed to load profile after auth change:", error);
+        applyProfile(null);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, [applyProfile, loadProfileForSession]);
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const result = await login(email, password);
+
+      if (!result.success) {
+        return { success: false, error: result.error };
+      }
+
+      try {
+        const profile = await getCurrentProfile();
+        applyProfile(profile);
+        return { success: true };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Failed to load profile";
+        await logout();
+        applyProfile(null);
+        return { success: false, error: message };
+      }
+    },
+    [applyProfile],
+  );
 
   const signOut = useCallback(async () => {
-    await GoogleSignin.signOut();
-    setUser(null);
-  }, []);
+    await logout();
+    applyProfile(null);
+  }, [applyProfile]);
 
   const value = useMemo(
     () => ({
       user,
-      isLoggedIn: user !== null,
+      roleName,
+      isLoggedIn,
       isLoading,
-      signIn,
+      signInWithEmail,
       signOut,
     }),
-    [user, isLoading, signIn, signOut],
+    [user, roleName, isLoggedIn, isLoading, signInWithEmail, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
